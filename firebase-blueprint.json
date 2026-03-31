@@ -1,0 +1,124 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile with role and contact info",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["producer", "technician", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Parcel": {
+      "title": "Coffee Parcel",
+      "description": "A coffee plot or lot",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "variety": { "type": "string" },
+        "area": { "type": "number" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "ownerId"]
+    },
+    "SensorData": {
+      "title": "Sensor Reading",
+      "description": "Environmental data from sensors",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "parcelId": { "type": "string" },
+        "type": { "type": "string", "enum": ["temp", "humidity", "rain", "radiation", "wind"] },
+        "value": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "parcelId", "type", "value", "timestamp"]
+    },
+    "Observation": {
+      "title": "Field Observation",
+      "description": "A record of a field visit or finding",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "parcelId": { "type": "string" },
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["pest", "disease", "maturity", "other"] },
+        "notes": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "parcelId", "userId", "type", "timestamp"]
+    },
+    "Analysis": {
+      "title": "AI Analysis Result",
+      "description": "Result of AI analysis of a coffee bean image",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "observationId": { "type": "string" },
+        "maturityLevel": { "type": "string" },
+        "confidence": { "type": "number" },
+        "beanCount": { "type": "integer" },
+        "matureCount": { "type": "integer" },
+        "greenCount": { "type": "integer" },
+        "semiMatureCount": { "type": "integer" },
+        "pestDetected": { "type": "boolean" },
+        "pestType": { "type": "string" },
+        "recommendation": { "type": "string" },
+        "phenotypicTraits": {
+          "type": "object",
+          "properties": {
+            "sizeUniformity": { "type": "string" },
+            "colorIntensity": { "type": "string" },
+            "texture": { "type": "string" },
+            "averageSizeEstimate": { "type": "string" }
+          }
+        },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "observationId", "maturityLevel", "confidence", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/parcels/{parcelId}": {
+      "schema": "Parcel",
+      "description": "Coffee parcels"
+    },
+    "/parcels/{parcelId}/sensors/{sensorId}": {
+      "schema": "SensorData",
+      "description": "Sensor readings for a parcel"
+    },
+    "/observations/{observationId}": {
+      "schema": "Observation",
+      "description": "Field observations"
+    },
+    "/observations/{observationId}/analysis/{analysisId}": {
+      "schema": "Analysis",
+      "description": "AI analysis results for an observation"
+    }
+  }
+}

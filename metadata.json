@@ -1,0 +1,5 @@
+{
+  "name": "SmartCoffee",
+  "description": "Plataforma inteligente para el monitoreo, análisis y soporte a la toma de decisiones en la producción de cafés especiales.",
+  "requestFramePermissions": ["camera", "geolocation"]
+}

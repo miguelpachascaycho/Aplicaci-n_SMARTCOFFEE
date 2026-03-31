@@ -1,0 +1,150 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required, email format)
+    //   - displayName: string (optional)
+    //   - role: string (required, ['producer', 'technician', 'admin'])
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: parcels
+    // Document ID: {parcelId}
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required)
+    //   - location: map (lat: number, lng: number)
+    //   - variety: string (optional)
+    //   - area: number (optional)
+    //   - ownerId: string (required)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: observations
+    // Document ID: {observationId}
+    // Fields:
+    //   - id: string (optional, usually matches documentId)
+    //   - parcelId: string (required)
+    //   - userId: string (required)
+    //   - type: string (required, ['pest', 'disease', 'maturity', 'other'])
+    //   - notes: string (optional)
+    //   - imageUrl: string (optional)
+    //   - location: map (lat: number, lng: number)
+    //   - timestamp: timestamp (required)
+    //   - analysis: map (optional, CoffeeAnalysisResult)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    function isAdmin() {
+      return isAuthenticated() && (
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+        (request.auth.token.email == "miguelangelpachascaycho@gmail.com" && request.auth.token.email_verified == true)
+      );
+    }
+    function isTechnician() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'technician';
+    }
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+    function isValidUrl(url) {
+      return url is string && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+    function isRecent(time) {
+      return time > request.time - duration.value(5, 'm') && time < request.time + duration.value(5, 'm');
+    }
+    function fieldUnchanged(field) {
+      return !(field in request.resource.data) || request.resource.data[field] == resource.data[field];
+    }
+
+    // Domain Validators
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'email', 'role', 'createdAt']) &&
+             hasOnlyAllowedFields(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.email is string && data.email.size() < 100 && isValidEmail(data.email) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() < 100)) &&
+             data.role in ['producer', 'technician', 'admin'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidParcel(data) {
+      return hasRequiredFields(['id', 'name', 'ownerId', 'createdAt']) &&
+             hasOnlyAllowedFields(['id', 'name', 'location', 'variety', 'area', 'ownerId', 'createdAt']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 50 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             (!('variety' in data) || (data.variety is string && data.variety.size() < 50)) &&
+             (!('area' in data) || (data.area is number)) &&
+             data.ownerId is string && data.ownerId == request.auth.uid &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidObservation(data) {
+      return hasRequiredFields(['parcelId', 'userId', 'type', 'timestamp']) &&
+             hasOnlyAllowedFields(['id', 'parcelId', 'userId', 'type', 'notes', 'imageUrl', 'location', 'timestamp', 'analysis']) &&
+             data.parcelId is string && data.parcelId.size() < 50 &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.type in ['pest', 'disease', 'maturity', 'other'] &&
+             data.timestamp is timestamp &&
+             (!('id' in data) || (data.id is string && data.id.size() < 50)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() < 1000)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() < 1000000)) &&
+             (!('location' in data) || (data.location is map)) &&
+             (!('analysis' in data) || (data.analysis is map || data.analysis == null));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(uid) && isValidUser(request.resource.data) && (request.resource.data.role == 'producer' || isAdmin()) && isRecent(request.resource.data.createdAt);
+      allow update: if isAuthenticated() && (isOwner(uid) || isAdmin()) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin()) && fieldUnchanged('uid') && fieldUnchanged('createdAt');
+    }
+
+    match /parcels/{parcelId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isOwner(request.resource.data.ownerId) && isValidParcel(request.resource.data) && isRecent(request.resource.data.createdAt);
+      allow update: if isAuthenticated() && (isOwner(resource.data.ownerId) || isAdmin()) && isValidParcel(request.resource.data) && fieldUnchanged('id') && fieldUnchanged('ownerId') && fieldUnchanged('createdAt');
+      allow delete: if isAdmin();
+
+      match /sensors/{sensorId} {
+        allow read: if isAuthenticated();
+        allow write: if isAdmin() || isTechnician();
+      }
+    }
+
+    match /observations/{observationId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId) && isValidObservation(request.resource.data) && isRecent(request.resource.data.timestamp);
+      allow update: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin()) && isValidObservation(request.resource.data) && fieldUnchanged('userId') && fieldUnchanged('parcelId') && fieldUnchanged('timestamp');
+      allow delete: if isAdmin();
+
+      match /analysis/{analysisId} {
+        allow read: if isAuthenticated();
+        allow write: if isAdmin() || isTechnician();
+      }
+    }
+  }
+}
